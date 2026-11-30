@@ -284,6 +284,8 @@ trustpin-cli projects sign <organization-id> <project-id> \
 | `-p, --password` | **Deprecated.** Master password as an argument — visible in the process list and shell history. Use `TRUSTPIN_MASTER_PASSWORD` or `--password-stdin` |
 | `--dry-run` | Sign and verify locally without publishing — nothing is uploaded |
 
+The project must be a cloud-key or BYOK project. For any other project type the command stops as soon as it has read the project, with `UNSUPPORTED_PROJECT_TYPE` (exit code 4): nothing else is read, no password is asked for, and nothing is signed or uploaded.
+
 A domain with no pins is signed and published without pins. Depending on how the app is configured, that domain is then either not pinned or not reachable. If the project's pin lookup for such a domain is still running or has failed (see [projects get](#projects-get)), `sign` prints a warning naming the domain and still publishes. With `--output json` the warnings are in a `warnings` list. A dry run reports the same warnings, so a pipeline that must not publish a pinless domain can check first:
 
 ```bash
@@ -386,6 +388,8 @@ trustpin-cli projects jws <organization-id> <project-id> \
 | `--verify` | Verify the JWS signature using the public key from the CDN |
 | `--decode` | Decode and display the JWS header and payload |
 | `--output-file` | Save the raw JWS to a file |
+
+`--verify` and `--decode` refuse a configuration whose header carries a `fido` member, whatever its value: WebAuthn signing is no longer supported, and a pin configuration is signed in one form only, ES256 with a raw 64-byte signature.
 
 ```text
 $ trustpin-cli projects jws $ORG_ID $PROJECT_ID --decode
@@ -501,7 +505,7 @@ Prints the payload of the current version exactly as it is to be signed, in the 
 trustpin-cli projects attestation publish <organization-id> <project-id> --jws <file | -> [--output json]
 ```
 
-Publishes a policy signed by `attestation sign --jws-out` or by your own signer. The signature is checked against the project's public key before the upload; the API also requires the signed version to be the current one and newer than the published one. A policy signed by your own signer must contain every field of the payload `attestation config --raw` returned, including `false` values and empty lists; the API refuses one with a field missing.
+Publishes a policy signed by `attestation sign --jws-out` or by your own signer. The signature is checked against the project's public key before the upload; the API also requires the signed version to be the current one and newer than the published one. A policy signed by your own signer must contain every field of the payload `attestation config --raw` returned, including `false` values and empty lists; the API refuses one with a field missing. A policy whose header carries a `fido` member, whatever its value, is refused before the upload (`INVALID_JWS`, exit code 4): WebAuthn signing is no longer supported.
 
 ### projects attestation bundle
 
@@ -519,7 +523,7 @@ Downloads the files that deploy the verifier for this project, with its identifi
 | *App attestation is not set up for this project. Set it up in the TrustPin console.* | No attestation for this project (exit code 5) |
 | *App attestation is disabled for this project. Re-enable it in the TrustPin console.* | Attestation is disabled (exit code 4) |
 | *The first publish must be done in the TrustPin console.* | The project has never been published (exit code 4) |
-| *App attestation is available for projects signed with a cloud key or with your own key (BYOK), not for FIDO-protected projects.* | FIDO-protected project (exit code 4) |
+| *Unsupported project type: …* | `sign` or `publish` for a project that is neither a cloud-key nor a BYOK project; nothing is read further, signed or uploaded (exit code 4) |
 
 ---
 
