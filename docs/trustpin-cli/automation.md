@@ -172,6 +172,10 @@ jobs:
 - For **cloud-key** projects, set `TRUSTPIN_MASTER_PASSWORD` from your secret store (or pipe the password to `--password-stdin`) to avoid the interactive prompt. Do not pass it with `--password`: arguments show up in the process list and in logs.
 - For **BYOK** projects, write the PEM key from your secret store to a temporary file, pass it with `--private-key`, and delete it afterwards.
 - `projects upsert` and `projects cleanup` only stage changes — a pipeline is not done until `projects sign` succeeds.
+- A non-zero exit from `projects sign` means the run did not confirm a publication. `PUBLICATION_UNCONFIRMED` (exit code 2) means the API accepted the upload without confirming it: check with `projects get` before signing again. The codes of `sign` are listed in [Commands](commands.md#exit-codes-of-sign).
+- For a project with a CA policy, keep the approved CA policy digest in configuration you control and pass it with `--ca-policy-digest`; never read it from an API response in the same run. A run without the matching digest exits 4 (`CA_POLICY_DIGEST_REQUIRED` or `CA_POLICY_DIGEST_MISMATCH`) and signs nothing. The digest is also required when the published configuration is not available. A routine leaf-pin refresh keeps the digest.
+- Use `projects sign --dry-run` to obtain the digest for review. A dry run shows the signed JWS only when a real run with the same flags would publish it; otherwise `data.would_need` lists what that run still needs.
+- Confirmations (`--allow-no-valid-leaf-pin`, `--allow-domain-without-valid-pins <domain>`, `--allow-oversize`) apply to one run and are never stored: a pipeline that needs one passes it on every run.
 - Do not run two pipelines for the same project at the same time. The API accepts one publish or domain change per project at a time; the CLI retries briefly, then fails with `PUBLISH_IN_PROGRESS`, `PUBLISH_CONFLICT` or `PROJECT_CHANGE_IN_PROGRESS` (see [Troubleshooting](troubleshooting.md)).
 - Use `projects jws --verify` as a post-deploy check that the published configuration is live and correctly signed.
 

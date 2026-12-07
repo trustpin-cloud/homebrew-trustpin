@@ -274,7 +274,9 @@ Sign the project's current configuration as a JWS and publish it to the TrustPin
 
 ```bash
 trustpin-cli projects sign <organization-id> <project-id> \
-  [--private-key <path>] [--password-stdin] [--dry-run] [--output json]
+  [--private-key <path>] [--password-stdin] [--dry-run] [--output json] \
+  [--ca-policy-digest <hex>] [--allow-no-valid-leaf-pin] \
+  [--allow-domain-without-valid-pins <domain>]... [--allow-oversize]
 ```
 
 | Flag | Description |
@@ -283,6 +285,10 @@ trustpin-cli projects sign <organization-id> <project-id> \
 | `--password-stdin` | Read the master password from the first line of standard input |
 | `-p, --password` | **Deprecated.** Master password as an argument — visible in the process list and shell history. Use `TRUSTPIN_MASTER_PASSWORD` or `--password-stdin` |
 | `--dry-run` | Sign and verify locally without publishing — nothing is uploaded |
+| `--ca-policy-digest <hex>` | The CA policy digest you approved after reviewing it. Required whenever a CA policy is involved (see below) |
+| `--allow-no-valid-leaf-pin` | Confirm, for this run, publishing a CA-policy domain that has no unexpired leaf pin |
+| `--allow-domain-without-valid-pins <domain>` | Confirm, for this run, publishing a CA-policy domain that has no unexpired pin of any kind. Repeat it for each domain |
+| `--allow-oversize` | Confirm, for this run, a signed file larger than released SDKs accept: Kotlin SDKs before 8.0.0 and Swift 6.4.0 to 7.x refuse a payload segment over 50,000 characters; every SDK before 8.0.0 refuses a file over 262,144 bytes |
 
 The project must be a cloud-key or BYOK project. For any other project type the command stops as soon as it has read the project, with `UNSUPPORTED_PROJECT_TYPE` (exit code 4): nothing else is read, no password is asked for, and nothing is signed or uploaded.
 
@@ -292,6 +298,54 @@ A domain with no pins is signed and published without pins. Depending on how the
 trustpin-cli projects sign $ORG_ID $PROJECT_ID --dry-run --output json | jq -e '(.data.warnings // []) | length == 0' \
   && trustpin-cli projects sign $ORG_ID $PROJECT_ID
 ```
+
+### The review
+
+Before signing, the command builds the exact payload it will sign and shows a review computed from those bytes (`data.review` with `--output json`): per domain the policy, every leaf pin and CA authorization with its expiry, the certificate of each CA authorization, the changes against the published configuration, warnings, the size of the signed file and the **CA policy digest**.
+
+The published configuration is fetched and verified with the public half of your signing key, never with a key from the CDN. If a file is obtained and does not verify with that key, nothing is signed, with or without a digest (`PUBLISHED_CONFIGURATION_UNVERIFIED`). The changes are computed against what an SDK 8.0.0 enforces from that file: a domain listed twice in it counts as not published (devices fail every connection to it), CA authorizations in a file without `project_id` count as granting nothing, and a file that an SDK 8.0.0 rejects as a whole counts as not available. The review lists these cases under "as published".
+
+### CA policies and the digest
+
+The run needs `--ca-policy-digest` with the digest of the policy being signed when:
+
+- the configuration being signed carries a CA authorization, or
+- the published configuration carries one, or
+- the published configuration is not available (it cannot be fetched, or an SDK 8.0.0 would reject it).
+
+A digest is never taken from the API. Obtain it with a dry run, review it, then publish exactly that policy:
+
+```bash
+# 1. Review and obtain the digest; nothing is published
+trustpin-cli projects sign $ORG_ID $PROJECT_ID --private-key key.pem --dry-run
+# 2. Publish exactly the policy you reviewed
+trustpin-cli projects sign $ORG_ID $PROJECT_ID --private-key key.pem --ca-policy-digest <digest from step 1>
+```
+
+Without the digest, or with another one, nothing is signed: the command prints the review and the digest it computed and fails with `CA_POLICY_DIGEST_REQUIRED` or `CA_POLICY_DIGEST_MISMATCH`. The digest covers the project, the domains with a CA policy, their role, keys and expiry. It does not cover leaf pins, so a routine leaf refresh keeps it. Removing the last CA authorization needs the digest of "no CA policy", which a dry run prints too. The CLI never changes a CA policy: policies are selected and CAs approved in the console.
+
+When CA pinning is not enabled for the organization, a configuration that widens the CA policy of the published one is refused before signing (`CA_PINNING_NOT_ENABLED`). When the published configuration is not available, any CA policy in the configuration counts as widening. Narrowed or unchanged policies publish.
+
+The confirmations (`--allow-no-valid-leaf-pin`, `--allow-domain-without-valid-pins`, `--allow-oversize`) apply to one run and are never stored. Without a confirmation the run needs, nothing is signed (`OPT_IN_REQUIRED`, `OVERSIZE_CONFIRMATION_REQUIRED`). Nothing over 364,544 bytes is signed (`CONFIGURATION_TOO_LARGE`).
+
+### Publication
+
+The publish request names the version the CLI saw published. If another version was published in between, the API refuses it (`PUBLISHED_VERSION_CHANGED`) and the command can be run again to review the new publication.
+
+A run reports the configuration as published only when the API's answer carries the publication record and its content digest and CA policy digest match what the CLI signed. An answer without the record fails with `PUBLICATION_UNCONFIRMED`: the publication is unconfirmed, and `projects get` shows what is published. A digest that disagrees fails with `CONTENT_DIGEST_DISAGREES` or `POLICY_DIGEST_DISAGREES`. When the API stores the version but distribution is still pending, the command exits 0 and says "stored; distribution pending; no new signature needed".
+
+### Exit codes of `sign`
+
+| Exit code | Error codes |
+|---|---|
+| `0` | Published, or distribution pending; a dry run that completed |
+| `2` | `PUBLICATION_UNCONFIRMED`, `CONTENT_DIGEST_DISAGREES`, `POLICY_DIGEST_DISAGREES`, `PUBLISHED_VERSION_CHANGED`, `VERSION_ALREADY_PUBLISHED`, `PUBLISHED_CONFIGURATION_UNREADABLE`, `CA_STATE_UNAVAILABLE`, `PUBLISH_IN_PROGRESS`, `PUBLISH_CONFLICT` |
+| `4` | `CA_POLICY_DIGEST_REQUIRED`, `CA_POLICY_DIGEST_MISMATCH`, `INVALID_CA_POLICY_DIGEST`, `CA_POLICY_DIGEST_UNDEFINED`, `PROJECT_BINDING_MISMATCH`, `OPT_IN_REQUIRED`, `OVERSIZE_CONFIRMATION_REQUIRED`, `INVALID_OPT_IN`, `CONFIGURATION_TOO_LARGE`, `UNSUPPORTED_PROJECT_TYPE` |
+| `6` | `INVALID_KEY_PAIR` |
+| `8` | `PUBLISHED_CONFIGURATION_UNVERIFIED`, `CA_CERTIFICATE_MISMATCH`, `CA_EXPIRY_AFTER_CERTIFICATE`, `INCORRECT_PASSWORD`, signature failures |
+| `10` | `CA_PINNING_NOT_ENABLED` |
+
+The other codes are listed in [Automation](automation.md#exit-codes).
 
 ### Providing the master password
 
@@ -311,34 +365,15 @@ With no terminal and neither of the first two, the command fails with `PASSWORD_
 
 ### Rehearsing with `--dry-run`
 
-`--dry-run` performs every step of a real run — loads the configuration, reads and decrypts the private key, checks it against the project's public key, signs the payload and verifies the resulting signature — and then stops before the upload. Nothing about the project changes.
+`--dry-run` performs every step of a real run up to the upload — loads the configuration, checks the CA certificates, reads and decrypts the private key, checks it against the project's public key, verifies the published configuration, builds the review, signs the payload and verifies the resulting signature — and then stops. Nothing is uploaded and nothing about the project changes. It prints the CA policy digest; a dry run is how a reviewer obtains the digest to approve.
 
 That makes it the way to confirm a key file and master password are correct, **and that they belong to this project**, before committing to a publish. A mismatched key still fails with `INVALID_KEY_PAIR`; a wrong password still fails with `INCORRECT_PASSWORD`.
 
-```text
-$ trustpin-cli projects sign $ORG_ID $PROJECT_ID --private-key key.pem --dry-run
-[1/4] Getting project information
-[2/4] Loading project configuration
-[3/4] Preparing private key
-  Key pair validation successful
-[4/4] Creating and signing JWT
-  JWS signature verified successfully
-  Dry run: signature verified locally, nothing was uploaded
-Dry run successful - nothing was published
-
-═══ Dry Run Summary ═══
-  Project: my-app
-  Signature Valid: Yes
-  Key Source: BYOK
-  Published: No (dry run)
-  Domains: 2
-```
-
-A dry run reports **four** steps rather than five, because the upload step does not happen.
+A dry run does not stop for a missing digest or confirmation. It shows the signed JWS only when a real run with the same flags would publish it. Otherwise it withholds the JWS and lists what that run would still need (the digest, a confirmation, or CA pinning enabled for the organization), in `data.would_need` with `--output json`, so a dry-run signature never stands in for an approval nobody gave.
 
 ### Seeing the signed JWS
 
-Both `--dry-run` and `--verbose` print the signed token, so you can inspect or verify it yourself:
+Both `--dry-run` and `--verbose` print the signed token, so you can inspect or verify it yourself. A dry run prints it only when a real run with the same flags would publish it (see above):
 
 ```text
 ═══ Signed JWS ═══
@@ -358,11 +393,7 @@ The full compact serialization is printed on its own line so it can be copied or
 ```text
 $ trustpin-cli projects sign $ORG_ID $PROJECT_ID
 Master password: ****
-[1/5] Getting project information
-[2/5] Loading project configuration
-[3/5] Preparing private key
-[4/5] Creating and signing JWT
-[5/5] Uploading signed configuration
+...
 Configuration published successfully!
 ```
 
