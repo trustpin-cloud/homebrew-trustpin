@@ -275,8 +275,7 @@ Sign the project's current configuration as a JWS and publish it to the TrustPin
 ```bash
 trustpin-cli projects sign <organization-id> <project-id> \
   [--private-key <path>] [--password-stdin] [--dry-run] [--output json] \
-  [--ca-policy-digest <hex>] [--allow-no-valid-leaf-pin] \
-  [--allow-domain-without-valid-pins <domain>]... [--allow-oversize]
+  [--ca-policy-digest <hex>]
 ```
 
 | Flag | Description |
@@ -286,9 +285,7 @@ trustpin-cli projects sign <organization-id> <project-id> \
 | `-p, --password` | **Deprecated.** Master password as an argument — visible in the process list and shell history. Use `TRUSTPIN_MASTER_PASSWORD` or `--password-stdin` |
 | `--dry-run` | Sign and verify locally without publishing — nothing is uploaded |
 | `--ca-policy-digest <hex>` | The CA policy digest you approved after reviewing it. Required whenever a CA policy is involved (see below) |
-| `--allow-no-valid-leaf-pin` | Confirm, for this run, publishing a CA-policy domain that has no unexpired leaf pin |
-| `--allow-domain-without-valid-pins <domain>` | Confirm, for this run, publishing a CA-policy domain that has no unexpired pin of any kind. Repeat it for each domain |
-| `--allow-oversize` | Confirm, for this run, a signed file larger than released SDKs accept: Kotlin SDKs before 8.0.0 and Swift 6.4.0 to 7.x refuse a payload segment over 50,000 characters; every SDK before 8.0.0 refuses a file over 262,144 bytes |
+| `--allow-no-valid-leaf-pin`, `--allow-domain-without-valid-pins`, `--allow-oversize` | **Deprecated.** Accepted so that existing scripts keep running; they have no effect (see below) |
 
 The project must be a cloud-key or BYOK project. For any other project type the command stops as soon as it has read the project, with `UNSUPPORTED_PROJECT_TYPE` (exit code 4): nothing else is read, no password is asked for, and nothing is signed or uploaded.
 
@@ -326,7 +323,12 @@ Without the digest, or with another one, nothing is signed: the command prints t
 
 When CA pinning is not enabled for the organization, a configuration that widens the CA policy of the published one is refused before signing (`CA_PINNING_NOT_ENABLED`). When the published configuration is not available, any CA policy in the configuration counts as widening. Narrowed or unchanged policies publish.
 
-The confirmations (`--allow-no-valid-leaf-pin`, `--allow-domain-without-valid-pins`, `--allow-oversize`) apply to one run and are never stored. Without a confirmation the run needs, nothing is signed (`OPT_IN_REQUIRED`, `OVERSIZE_CONFIRMATION_REQUIRED`). Nothing over 364,544 bytes is signed (`CONFIGURATION_TOO_LARGE`).
+Two configurations are never signed, and no flag overrides it, because apps on SDKs before 8.0.0 would break:
+
+- A domain with a CA policy and no unexpired leaf pin (`CA_LEAF_PIN_REQUIRED`): those apps check leaf pins only and would refuse the server. Add its leaf pin, or set the domain to strict leaf, in the console.
+- A signed file larger than SDKs before 8.0.0 load (`CONFIGURATION_TOO_LARGE_FOR_OLDER_SDKS`): Kotlin SDKs before 8.0.0 and Swift 6.4.0 to 7.x refuse a payload segment over 50,000 characters; every SDK before 8.0.0 refuses a file over 262,144 bytes. Those apps would stop updating. Remove pins or domains.
+
+Nothing over 364,544 bytes is signed (`CONFIGURATION_TOO_LARGE`).
 
 ### Publication
 
@@ -340,7 +342,7 @@ A run reports the configuration as published only when the API's answer carries 
 |---|---|
 | `0` | Published, or distribution pending; a dry run that completed |
 | `2` | `PUBLICATION_UNCONFIRMED`, `CONTENT_DIGEST_DISAGREES`, `POLICY_DIGEST_DISAGREES`, `PUBLISHED_VERSION_CHANGED`, `VERSION_ALREADY_PUBLISHED`, `PUBLISHED_CONFIGURATION_UNREADABLE`, `CA_STATE_UNAVAILABLE`, `PUBLISH_IN_PROGRESS`, `PUBLISH_CONFLICT` |
-| `4` | `CA_POLICY_DIGEST_REQUIRED`, `CA_POLICY_DIGEST_MISMATCH`, `INVALID_CA_POLICY_DIGEST`, `CA_POLICY_DIGEST_UNDEFINED`, `PROJECT_BINDING_MISMATCH`, `OPT_IN_REQUIRED`, `OVERSIZE_CONFIRMATION_REQUIRED`, `INVALID_OPT_IN`, `CONFIGURATION_TOO_LARGE`, `UNSUPPORTED_PROJECT_TYPE` |
+| `4` | `CA_POLICY_DIGEST_REQUIRED`, `CA_POLICY_DIGEST_MISMATCH`, `INVALID_CA_POLICY_DIGEST`, `CA_POLICY_DIGEST_UNDEFINED`, `PROJECT_BINDING_MISMATCH`, `CA_LEAF_PIN_REQUIRED`, `CONFIGURATION_TOO_LARGE_FOR_OLDER_SDKS`, `CONFIGURATION_TOO_LARGE`, `UNSUPPORTED_PROJECT_TYPE` |
 | `6` | `INVALID_KEY_PAIR` |
 | `8` | `PUBLISHED_CONFIGURATION_UNVERIFIED`, `CA_CERTIFICATE_MISMATCH`, `CA_EXPIRY_AFTER_CERTIFICATE`, `INCORRECT_PASSWORD`, signature failures |
 | `10` | `CA_PINNING_NOT_ENABLED` |
@@ -369,7 +371,7 @@ With no terminal and neither of the first two, the command fails with `PASSWORD_
 
 That makes it the way to confirm a key file and master password are correct, **and that they belong to this project**, before committing to a publish. A mismatched key still fails with `INVALID_KEY_PAIR`; a wrong password still fails with `INCORRECT_PASSWORD`.
 
-A dry run does not stop for a missing digest or confirmation. It shows the signed JWS only when a real run with the same flags would publish it. Otherwise it withholds the JWS and lists what that run would still need (the digest, a confirmation, or CA pinning enabled for the organization), in `data.would_need` with `--output json`, so a dry-run signature never stands in for an approval nobody gave.
+A dry run does not stop for a missing digest or a refusal. It shows the signed JWS only when a real run with the same flags would publish it. Otherwise it withholds the JWS and lists what that run would still need (the digest, or CA pinning enabled for the organization) or why it would be refused, in `data.would_need` with `--output json`, so a dry-run signature never stands in for an approval nobody gave.
 
 ### Seeing the signed JWS
 
