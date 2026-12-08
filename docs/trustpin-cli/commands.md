@@ -207,7 +207,8 @@ trustpin-cli projects cleanup <organization-id> <project-id> [--dry-run] [--outp
 
 - Only pins whose expiration is set **and in the past** are removed; pins without an expiry are kept.
 - Domains are never removed — a domain left with zero pins remains in the project.
-- The configuration version is incremented only when at least one pin is removed, and the operation is idempotent.
+- Expired CA authorizations are removed too. A domain on a CA policy left without any CA key is set to strict leaf in the same cleanup (`switched_to_strict_leaf` in JSON); which is how devices already treat a CA policy without a valid key.
+- The configuration version is incremented only when something is removed or a domain is set to strict leaf, and the operation is idempotent.
 - Use `--dry-run` to see how many pins would be removed without changing anything, and add `--verbose` for a per-domain breakdown.
 
 ```text

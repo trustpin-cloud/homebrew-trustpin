@@ -167,6 +167,10 @@ jobs:
           fi
 ```
 
+A cleanup that changes a CA policy (`removed_ca_authorizations` above 0, or a domain in
+`switched_to_strict_leaf`) changes the CA policy digest: such a project needs a reviewed
+`--ca-policy-digest` before it is signed, so this job leaves it for a person to publish.
+
 ## Tips for automated signing
 
 - For **cloud-key** projects, set `TRUSTPIN_MASTER_PASSWORD` from your secret store (or pipe the password to `--password-stdin`) to avoid the interactive prompt. Do not pass it with `--password`: arguments show up in the process list and in logs.
