@@ -19,8 +19,8 @@ The official command-line interface for TrustPin certificate pinning management 
 ### Installation
 
 ```sh
-brew tap trustpin-cloud/trustpin-cli
-brew trust trustpin-cloud/trustpin-cli   # required once on Homebrew 6.0+
+brew tap trustpin-cloud/trustpin
+brew trust trustpin-cloud/trustpin   # required once on Homebrew 6.0+
 brew install trustpin-cli
 ```
 

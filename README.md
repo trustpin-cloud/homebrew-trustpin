@@ -19,10 +19,10 @@ A powerful command-line interface for TrustPin certificate pinning management. M
 
 ```sh
 # Add TrustPin tap
-brew tap trustpin-cloud/trustpin-cli
+brew tap trustpin-cloud/trustpin
 
 # Trust the tap (required once on Homebrew 6.0+)
-brew trust trustpin-cloud/trustpin-cli
+brew trust trustpin-cloud/trustpin
 
 # Install TrustPin CLI
 brew install trustpin-cli
