@@ -30,10 +30,10 @@ Install via Homebrew (macOS and Linux, Intel & ARM):
 
 ```bash
 # Add the TrustPin tap
-brew tap trustpin-cloud/trustpin-cli
+brew tap trustpin-cloud/trustpin
 
 # Trust the tap (required once — Homebrew 6.0+ blocks installs from untrusted third-party taps)
-brew trust trustpin-cloud/trustpin-cli
+brew trust trustpin-cloud/trustpin
 
 # Install
 brew install trustpin-cli
@@ -47,8 +47,8 @@ brew install trustpin-cli
 Using a `Brewfile` with `brew bundle`? Record the trust approval inline so installs don't prompt or fail:
 
 ```ruby
-tap "trustpin-cloud/trustpin-cli"
-brew "trustpin-cloud/trustpin-cli/trustpin-cli", trusted: true
+tap "trustpin-cloud/trustpin"
+brew "trustpin-cloud/trustpin/trustpin-cli", trusted: true
 ```
 
 ## Quick start

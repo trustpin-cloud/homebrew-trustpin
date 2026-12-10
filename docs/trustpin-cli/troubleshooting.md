@@ -87,8 +87,20 @@ To avoid this in CI, do not run two pipelines for the same project at the same t
 Since Homebrew 6.0, third-party taps need a one-time trust approval:
 
 ```bash
-brew trust trustpin-cloud/trustpin-cli
+brew trust trustpin-cloud/trustpin
 ```
+
+### Homebrew: the tap is now `trustpin-cloud/trustpin`
+
+The tap was previously named `trustpin-cloud/trustpin-cli`. If you added it under that name, move to the new one, so that `brew install trustpin-cli` does not find the formula in two taps:
+
+```bash
+brew untap trustpin-cloud/trustpin-cli
+brew tap trustpin-cloud/trustpin
+brew trust trustpin-cloud/trustpin
+```
+
+Update the `tap` and `brew` lines of your Brewfiles and the `brew tap` and `brew trust` lines of your CI scripts the same way.
 
 ### Changes not visible in my app
 

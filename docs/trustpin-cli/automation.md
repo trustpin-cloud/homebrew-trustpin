@@ -94,8 +94,8 @@ jobs:
       - name: Install TrustPin CLI
         run: |
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          brew tap trustpin-cloud/trustpin-cli
-          brew trust trustpin-cloud/trustpin-cli
+          brew tap trustpin-cloud/trustpin
+          brew trust trustpin-cloud/trustpin
           brew install trustpin-cli
 
       - name: Extract certificate pin
@@ -148,8 +148,8 @@ jobs:
       - name: Install TrustPin CLI
         run: |
           eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          brew tap trustpin-cloud/trustpin-cli
-          brew trust trustpin-cloud/trustpin-cli
+          brew tap trustpin-cloud/trustpin
+          brew trust trustpin-cloud/trustpin
           brew install trustpin-cli
 
       - name: Remove expired pins
