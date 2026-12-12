@@ -1,23 +1,23 @@
 class TrustpinCli < Formula
   desc "TrustPin CLI for certificate pinning management"
   homepage "https://trustpin.cloud"
-  version "9.0.0-rc.0"
+  version "9.0.0"
 
   if OS.mac?
     if Hardware::CPU.intel?
-      url "https://github.com/trustpin-cloud/homebrew-trustpin/releases/download/v9.0.0-rc.0/trustpin-cli-macos-x64"
-      sha256 "609c3357f88467c0751e531a55e74e8ea2a58485fedd947f22cfd1cc5efb943c"
+      url "https://github.com/trustpin-cloud/homebrew-trustpin/releases/download/v9.0.0/trustpin-cli-macos-x64"
+      sha256 "2b072331b6f2223d7a2fb05967f225f95580198116697c9e445bce75b5480a17"
     elsif Hardware::CPU.arm?
-      url "https://github.com/trustpin-cloud/homebrew-trustpin/releases/download/v9.0.0-rc.0/trustpin-cli-macos-arm64"
-      sha256 "b5864e287825b8dba28a1eef3209db03588b1f56f87088546f61c88b62601b9b"
+      url "https://github.com/trustpin-cloud/homebrew-trustpin/releases/download/v9.0.0/trustpin-cli-macos-arm64"
+      sha256 "3d3659ebe97a8e8ea25a57e5bb16201bce969c048bebd583274df7d1e1e51466"
     end
   elsif OS.linux?
     if Hardware::CPU.intel?
-      url "https://github.com/trustpin-cloud/homebrew-trustpin/releases/download/v9.0.0-rc.0/trustpin-cli-linux-x64"
-      sha256 "d9947e2275f9a1a58f04db26717ae93f71e403f467fc9db4c419e07d850f00a0"
+      url "https://github.com/trustpin-cloud/homebrew-trustpin/releases/download/v9.0.0/trustpin-cli-linux-x64"
+      sha256 "dd653c0471003f8d8d27e4252fede499705b0be66744807ab154563363a47a33"
     elsif Hardware::CPU.arm?
-      url "https://github.com/trustpin-cloud/homebrew-trustpin/releases/download/v9.0.0-rc.0/trustpin-cli-linux-arm64"
-      sha256 "3f323fedb3ff3d7c174ce45d4736fa6f6bb345ade5f5c81ffe4c3dc0185463e8"
+      url "https://github.com/trustpin-cloud/homebrew-trustpin/releases/download/v9.0.0/trustpin-cli-linux-arm64"
+      sha256 "7583055bb91d31e14881936b4ad95e487db927990f279f28e50f9a92f3d1486f"
     end
   end
 
