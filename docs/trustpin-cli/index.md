@@ -19,7 +19,8 @@ The official command-line interface for [TrustPin](https://trustpin.cloud) certi
 - **Project management** — list, inspect, and update TrustPin projects
 - **Domain certificate lookup** — discover SSL/TLS certificates and pins for any domain, including certificates found in Certificate Transparency logs
 - **Pin lifecycle** — add and update pins, and clean up expired ones
-- **Signing & publishing** — sign configurations as JWS with cloud-managed keys or your own key (BYOK) and publish them to the TrustPin CDN
+- **Signing & publishing** — sign configurations as JWS with cloud-managed keys, your own key (BYOK) or a key in a KMS or an HSM, and publish them to the TrustPin CDN: `jws.b64` (ES256) for apps built with SDK 8 and earlier, `jws.es512.b64` (ES512) for apps built with SDK 9
+- **Signing keys** — show the signing keys and profiles of a project, propose the ES512 key of a BYOK project, and gate a release on SDK 9 readiness (CLI 9.1 or later)
 - **App attestation** — edit, sign and publish attestation policies, and download the deployment bundle of the self-hosted verifier
 - **Machine-readable output** — `--output json` and stable exit codes for automation
 - **Cross-platform** — native binaries for macOS and Linux (Intel & ARM)

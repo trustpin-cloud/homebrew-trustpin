@@ -174,14 +174,69 @@ A cleanup that changes an issuer or root policy (`removed_ca_authorizations` abo
 ## Tips for automated signing
 
 - For **cloud-key** projects, set `TRUSTPIN_MASTER_PASSWORD` from your secret store (or pipe the password to `--password-stdin`) to avoid the interactive prompt. Do not pass it with `--password`: arguments show up in the process list and in logs.
-- For **BYOK** projects, write the PEM key from your secret store to a temporary file, pass it with `--private-key`, and delete it afterwards.
+- For **BYOK** projects, write the PEM key from your secret store to a temporary file, pass it with `--private-key`, and delete it afterwards. Once the signing profile `es512-v1` is active, pass the ES512 (P-521) key too, with `--private-key-es512`: see [BYOK projects that publish for SDK 9](#byok-projects-that-publish-for-sdk-9).
+- Use CLI 9.1 or later in every pipeline that signs for a project that publishes for SDK 9. The API refuses an older CLI for such a project.
 - `projects upsert` and `projects cleanup` only stage changes — a pipeline is not done until `projects sign` succeeds.
 - A non-zero exit from `projects sign` means the run did not confirm a publication. `PUBLICATION_UNCONFIRMED` (exit code 2) means the API accepted the upload without confirming it: check with `projects get` before signing again. The codes of `sign` are listed in [Commands](commands.md#exit-codes-of-sign).
 - For a project with an issuer or root policy, keep the approved pinning policy digest in configuration you control and pass it with `--ca-policy-digest`; never read it from an API response in the same run. A run without the matching digest exits 4 (`CA_POLICY_DIGEST_REQUIRED` or `CA_POLICY_DIGEST_MISMATCH`) and signs nothing. The digest is also required when the published configuration is not available. A routine leaf-pin refresh keeps the digest.
 - Use `projects sign --dry-run` to obtain the digest for review. A dry run shows the signed JWS only when a real run with the same flags would publish it; otherwise `data.would_need` lists what that run still needs, or why it would be refused.
 - A configuration with an issuer- or root-policy domain and no unexpired leaf pin, or one larger than SDKs before 8.0.0 load, is never signed (`CA_LEAF_PIN_REQUIRED`, `CONFIGURATION_TOO_LARGE_FOR_OLDER_SDKS`, exit 4). The confirmation flags of earlier releases are deprecated and have no effect; a pipeline that passes them keeps running.
 - Do not run two pipelines for the same project at the same time. The API accepts one publish or domain change per project at a time; the CLI retries briefly, then fails with `PUBLISH_IN_PROGRESS`, `PUBLISH_CONFLICT` or `PROJECT_CHANGE_IN_PROGRESS` (see [Troubleshooting](troubleshooting.md)).
-- Use `projects jws --verify` as a post-deploy check that the published configuration is live and correctly signed.
+- Use `projects jws --verify` as a post-deploy check that the published configuration is live and correctly signed. It verifies with the public key of the project from the authenticated API, with a key you give (`--public-key`), or with the key in the app configuration (`--app-config`). It never gets a key from a CDN.
+
+## BYOK projects that publish for SDK 9
+
+A project publishes one file for each active signing profile: `jws.b64` (signing profile `legacy-es256`, ES256 key) for apps built with SDK 8 and earlier, and `jws.es512.b64` (signing profile `es512-v1`, ES512 key) for apps built with SDK 9. `projects sign` signs every file of the project in one run, so a BYOK pipeline gives the two keys once `es512-v1` is active. Store the P-521 key as a second secret:
+
+```yaml
+      - name: Sign and publish configuration
+        env:
+          TRUSTPIN_API_TOKEN: ${{ secrets.TRUSTPIN_API_TOKEN }}
+          PROJECT_KEY_PEM: ${{ secrets.TRUSTPIN_PROJECT_KEY_PEM }}
+          PROJECT_KEY_ES512_PEM: ${{ secrets.TRUSTPIN_PROJECT_KEY_ES512_PEM }}
+        run: |
+          umask 077
+          KEY_FILE="$RUNNER_TEMP/key.pem"
+          KEY_ES512_FILE="$RUNNER_TEMP/key-es512.pem"
+          trap 'rm -f "$KEY_FILE" "$KEY_ES512_FILE"' EXIT
+          printf '%s\n' "$PROJECT_KEY_PEM" > "$KEY_FILE"
+          printf '%s\n' "$PROJECT_KEY_ES512_PEM" > "$KEY_ES512_FILE"
+          trustpin-cli projects sign \
+            ${{ vars.ORG_ID }} ${{ vars.PROJECT_ID }} \
+            --private-key "$KEY_FILE" --private-key-es512 "$KEY_ES512_FILE"
+```
+
+- Without `--private-key-es512`, a run for a project whose `es512-v1` profile is active stops with `MISSING_PRIVATE_KEY_ES512` (exit code 4) and publishes nothing.
+- A key that the run does not need is not used: before `es512-v1` is active, the run signs `jws.b64` only. When `legacy-es256` is frozen in the console, the run signs `jws.es512.b64` only and ignores `--private-key`.
+- A project created with the ES512 key only has no ES256 key: give `--private-key-es512` only.
+- The CLI refuses a key file that other users can read, hence `umask 077`.
+
+**Release gate.** Do not ship an app built with SDK 9 before each CDN serves `jws.es512.b64` for the published version. `--require-ready` exits with code 4 (`PROFILE_NOT_READY`) until then:
+
+```bash
+trustpin-cli projects keys list "$ORG_ID" "$PROJECT_ID" --require-ready es512-v1
+
+# Optional: verify the published file with the key that the app trusts
+trustpin-cli projects jws "$ORG_ID" "$PROJECT_ID" --profile es512-v1 --verify --app-config ios/TrustPin-Info.plist > /dev/null
+```
+
+### Keys in a KMS or an HSM
+
+When the private keys stay in a key management service or a hardware security module, give a signer program with `--signer` in place of the two key files. The CLI runs the program one time for each signature (one for `jws.b64`, one for `jws.es512.b64`) and verifies each signature with the public key of the project before it publishes. With AWS KMS, copy the example program [`signer-aws-kms.sh`](signer-examples/signer-aws-kms.sh) into your repository and use it in `digest` mode:
+
+```yaml
+      - name: Sign and publish configuration (AWS KMS)
+        env:
+          TRUSTPIN_API_TOKEN: ${{ secrets.TRUSTPIN_API_TOKEN }}
+          TRUSTPIN_KMS_KEY_ES256: ${{ vars.TRUSTPIN_KMS_KEY_ES256 }}   # key spec ECC_NIST_P256
+          TRUSTPIN_KMS_KEY_ES512: ${{ vars.TRUSTPIN_KMS_KEY_ES512 }}   # key spec ECC_NIST_P521
+        run: |
+          trustpin-cli projects sign \
+            ${{ vars.ORG_ID }} ${{ vars.PROJECT_ID }} \
+            --signer ./signer-aws-kms.sh --signer-mode digest --signer-timeout 5m
+```
+
+The job needs AWS credentials with `kms:Sign` and `kms:GetPublicKey` on the two keys. The program gets the environment of the CLI without `TRUSTPIN_API_TOKEN` and `TRUSTPIN_MASTER_PASSWORD`. One signature may take 2 minutes by default; `--signer-timeout` gives more time, up to `24h`, for an HSM that waits for a person to approve. [`signer-openssl.sh`](signer-examples/signer-openssl.sh) shows the protocol with key files. The signing request and the error codes are in [Commands](commands.md#signing-with-a-key-in-a-kms-or-an-hsm).
 
 ## Publishing attestation policies
 
@@ -191,6 +246,8 @@ A cleanup that changes an issuer or root policy (`removed_ca_authorizations` abo
 trustpin-cli projects attestation update "$ORG_ID" "$PROJECT_ID" --file attestation.json
 trustpin-cli projects attestation sign "$ORG_ID" "$PROJECT_ID" --private-key "$KEY_FILE" --output json
 ```
+
+Once TrustPin signs attestation policies with the ES512 key, a BYOK project signs its policy with `--private-key-es512 "$KEY_ES512_FILE"` (`--private-key` is then ignored), or with `--signer`. The policy is then published as `attest.jws.es512.b64`. A policy version is published one time only: when the published version was signed with the other algorithm, `sign` stops with `ATTESTATION_NEW_VERSION_REQUIRED` until a new version is made in the console.
 
 A full GitHub Actions workflow, signing in one job and publishing from another, and the error codes are in the [attestation DevOps guide](https://github.com/trustpin-cloud/cloud-console-cli/blob/main/DEVOPS_ATTESTATION.md).
 

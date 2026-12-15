@@ -82,6 +82,30 @@ The API lets one request at a time publish a project or change its domains. The 
 
 To avoid this in CI, do not run two pipelines for the same project at the same time (in GitHub Actions, give the jobs a shared `concurrency` group).
 
+### Signing for SDK 9: ES512 keys and signing profiles
+
+A project that publishes for apps built with SDK 9 signs `jws.es512.b64` with its ES512 key, next to `jws.b64` for older apps, or in place of it. These errors are specific to that setup (`error_code` with `--output json`):
+
+| Error | Command | Exit | What to do |
+|---|---|---|---|
+| `CLI_UPGRADE_REQUIRED` | `projects sign`, `projects config`, `projects attestation sign`, `projects attestation config` | 2 | The API refuses this CLI for the project. The message gives the reason and the version of the CLI. The project publishes for SDK 9, and each publication needs one file for each active signing profile; or its attestation policy is signed with the ES512 key. Only CLI 9.1 and later do this. Upgrade (`brew upgrade trustpin-cli`), check with `trustpin-cli --version`, and upgrade every pipeline that signs for the project. `CLI_UPGRADE_REQUIRED` can also come after a configuration change during the run: run `projects sign` again, and if it repeats, upgrade the CLI |
+| `MISSING_PRIVATE_KEY_ES512` | `projects sign`, `projects attestation sign` | 4 | A BYOK project publishes for the signing profile `es512-v1`, or signs its attestation policy with the ES512 key, and the run had no ES512 key. Give the P-521 key file with `--private-key-es512`, or a signer program with `--signer` |
+| `PROFILE_NOT_READY` | `projects keys list --require-ready` | 4 | The profile is not active, or not every CDN serves its file for the published version. The message gives the readiness: `registered` — an owner or an admin activates SDK 9 signing in the console; `active_unpublished` — run `projects sign`, which publishes the missing file; `active_distributing` — wait a few minutes and run the check again; `frozen` — an owner or an admin resumes the profile in the console; *not a signing profile of this project* — the project has no ES512 key yet: add it in the console, or with `projects keys register` for a BYOK project. Do not release an app built with SDK 9 before the check passes |
+| `ATTESTATION_NEW_VERSION_REQUIRED` | `projects attestation sign` | 4 | The published policy was signed with another algorithm than the one the project signs with now, and a policy version is published one time only. Open App attestation in the TrustPin console and save the same policy to make a new version. Then run the command again |
+
+A build of the CLI from source without a version number reports `dev`, and the API accepts it. A build that carries an old version number, such as `1.0.0`, is refused like an old release.
+
+### Signer program (KMS or HSM)
+
+| Error | Exit | What to do |
+|---|---|---|
+| `SIGNER_FAILED`: *The signer program gave no signature in 2m0s* | 8 | One signature took longer than the time limit, and nothing was published. Give more time with `--signer-timeout`, for example `--signer-timeout 10m` for an HSM that waits for a person to approve. The limit is from `1s` to `24h` |
+| `SIGNER_FAILED`: *The signer program failed* | 8 | The program exited with an error. Its standard error is shown above the message. Run the program by hand with the signing request to find the cause |
+| `INVALID_FLAGS`: *--signer-timeout is a duration from 1s to 24h* | 4 | The value is out of range. `0` is refused too: there is no value for "no limit" |
+| `SIGNER_SIGNATURE_INVALID` | 8 | The signature does not verify with the key of the project. Make sure that the program signs with the key that the request names (`alg` and `fingerprint`), and that `--signer-mode` is the mode that the program expects |
+
+The signing request, the two modes and the example programs are in [Commands](commands.md#signing-with-a-key-in-a-kms-or-an-hsm).
+
 ### Homebrew: "Refusing to load formula … from untrusted tap"
 
 Since Homebrew 6.0, third-party taps need a one-time trust approval:
@@ -134,6 +158,7 @@ Verifiers fetch the published policy every 5 minutes by default and log `policy 
 | *The first publish must be done in the TrustPin console* | Publish once from the project's attestation page; the CLI can publish every later version |
 | *App attestation is disabled for this project* | Re-enable it in the TrustPin console |
 | `ATTESTATION_CONFLICT` | Someone changed or published the policy at the same time: run the command again |
+| `CLI_UPGRADE_REQUIRED` | The policy is signed with the ES512 key, which needs CLI 9.1 or later: upgrade the CLI (see [Signing for SDK 9](#signing-for-sdk-9-es512-keys-and-signing-profiles)) |
 | `VALIDATION_FAILED` | The message names the rejected field, for example `policy.android.apps[0].packageName` |
 | `FORBIDDEN` | Editing and publishing need the member role; viewers can only read |
 
